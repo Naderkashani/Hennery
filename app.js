@@ -31,6 +31,10 @@ let unreadChat = 0;
 let lastPendingKey = null;
 let lastWinnerKey = null;
 let wasMyTurn = false;
+let prevHand = null; // hand as of the previous game state (null = not seen yet)
+let prevStatus = null;
+let newCardFlags = []; // parallel to state.yourHand: which cards just arrived
+let lastHandKey = null;
 
 const playerId =
   localStorage.getItem("morgh:playerId") ||
@@ -114,6 +118,9 @@ function leaveRoom() {
   ws?.close();
   ws = null;
   state = null;
+  prevHand = null;
+  prevStatus = null;
+  lastHandKey = null;
   roomCode = null;
   selecting = null;
   localStorage.removeItem("morgh:session");
@@ -181,12 +188,47 @@ function renderLobby() {
     : `منتظر ${playerName(state.hostId)} هستیم تا بازی رو شروع کنه…`;
 }
 
-function cardHtml(card, asButton = false, disabled = false) {
+function cardHtml(card, asButton = false, disabled = false, isNew = false) {
   const meta = CARDS[card];
-  const inner = `<span class="emoji">${meta.emoji}</span><span>${meta.label}</span>`;
+  const badge = isNew ? '<span class="new-badge">جدید</span>' : "";
+  const inner = `${badge}<span class="emoji">${meta.emoji}</span><span>${meta.label}</span>`;
+  const cls = `card ${meta.cls}${isNew ? " new" : ""}`;
   return asButton
-    ? `<button type="button" class="card ${meta.cls}" data-card="${card}" ${disabled ? "disabled" : ""}>${inner}</button>`
-    : `<div class="card ${meta.cls}">${inner}</div>`;
+    ? `<button type="button" class="${cls}" data-card="${card}" ${disabled ? "disabled" : ""}>${inner}</button>`
+    : `<div class="${cls}">${inner}</div>`;
+}
+
+// Work out which cards in my hand just arrived (drawn) since the last
+// state, so they can be highlighted and announced. Re-renders of the
+// same state keep the previous highlight.
+function updateNewCards() {
+  const handKey = `${state.status}:${state.log.length}:${state.yourHand.join(",")}`;
+  if (handKey === lastHandKey) return;
+  lastHandKey = handKey;
+
+  if (prevHand === null) {
+    // First state after (re)joining: nothing counts as "new".
+    newCardFlags = state.yourHand.map(() => false);
+  } else {
+    const before = prevStatus === "playing" ? prevHand : [];
+    const counts = {};
+    for (const card of before) counts[card] = (counts[card] || 0) + 1;
+    newCardFlags = state.yourHand.map((card) => {
+      if (counts[card] > 0) {
+        counts[card] -= 1;
+        return false;
+      }
+      return true;
+    });
+    const arrived = state.yourHand.filter((_, i) => newCardFlags[i]);
+    if (arrived.length > 0 && state.status === "playing") {
+      const names = arrived.map((c) => `${CARDS[c].emoji} ${CARDS[c].label}`).join("، ");
+      toast(`🃏 کارت جدید گرفتی: ${names}`);
+      navigator.vibrate?.(40);
+    }
+  }
+  prevHand = [...state.yourHand];
+  prevStatus = state.status;
 }
 
 function renderGame() {
@@ -216,6 +258,15 @@ function renderGame() {
       : `⏳ نوبت ${playerName(state.turnPlayerId)} است…`;
   }
 
+  // Scoreboard: everyone's eggs and chicks at a glance.
+  $("scoreboard").innerHTML = state.players
+    .map(
+      (p) => `<span class="score-chip ${state.turnPlayerId === p.id ? "turn" : ""} ${p.id === state.youId ? "me" : ""}">
+        ${esc(p.name)}${p.id === state.youId ? " (تو)" : ""} · 🥚 ${faNum(p.eggs)} · 🐣 ${faNum(p.chicks)}/۳
+      </span>`
+    )
+    .join("");
+
   // Opponents
   const targets = selecting ? state.validActions[`${selecting.kind}Targets`] || [] : [];
   $("opponents").innerHTML = state.players
@@ -228,8 +279,15 @@ function renderGame() {
         <div class="avatar">${AVATARS[idx % AVATARS.length]}</div>
         <div class="name">${esc(p.name)}${p.isHost ? " 👑" : ""}</div>
         <div class="stats">
-          🥚 ${faNum(p.eggs)} &nbsp; 🐣 ${faNum(p.chicks)}/۳<br />
-          🂠 ${faNum(p.handCount)} کارت ${p.connected ? "" : "· آفلاین"}
+          <div class="stat-row">
+            <span>🥚 تخم</span>
+            <strong>${"🥚".repeat(Math.min(p.eggs, 6))} ${faNum(p.eggs)}</strong>
+          </div>
+          <div class="stat-row">
+            <span>🐣 جوجه</span>
+            <strong>${"🐣".repeat(p.chicks)} ${faNum(p.chicks)}/۳</strong>
+          </div>
+          <div class="stat-hand">🂠 ${faNum(p.handCount)} کارت در دست ${p.connected ? "" : "· آفلاین"}</div>
         </div>
       </div>`;
     })
@@ -260,10 +318,12 @@ function renderGame() {
   $("myEggs").textContent = mine
     ? `${"🥚".repeat(mine.eggs) || "🥚 ۰"}  ${"🐣".repeat(mine.chicks)}${mine.chicks ? "" : "🐣 ۰/۳"}`
     : "";
-  const sortedHand = [...state.yourHand].sort(
-    (a, b) => CARD_ORDER.indexOf(a) - CARD_ORDER.indexOf(b)
-  );
-  $("myHand").innerHTML = sortedHand.map((c) => cardHtml(c)).join("") ||
+  updateNewCards();
+  const sortedHand = state.yourHand
+    .map((card, i) => ({ card, isNew: Boolean(newCardFlags[i]) }))
+    .sort((a, b) => CARD_ORDER.indexOf(a.card) - CARD_ORDER.indexOf(b.card));
+  $("myHand").innerHTML =
+    sortedHand.map(({ card, isNew }) => cardHtml(card, false, false, isNew)).join("") ||
     '<p class="hint">کارتی در دست نداری.</p>';
 
   renderActions(myTurn);
