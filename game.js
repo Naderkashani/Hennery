@@ -200,12 +200,9 @@ export function validActions(room, playerId) {
         : [],
     pass: false,
   };
-  actions.pass =
-    !actions.lay &&
-    !actions.hatch &&
-    actions.foxTargets.length === 0 &&
-    actions.trapTargets.length === 0 &&
-    actions.snakeTargets.length === 0;
+  // House rule (Nader's request): discarding a card and drawing is
+  // always an option on your turn, even if another move is available.
+  actions.pass = true;
   return actions;
 }
 
@@ -299,18 +296,20 @@ export function applyAction(room, playerId, action, random = Math.random) {
       break;
     }
     case "pass": {
-      if (!valid.pass) {
-        throw new GameError("هنوز حرکت ممکن داری؛ نمی‌توانی رد کنی.");
-      }
-      if (player.hand.length >= HAND_SIZE) {
-        const card = action.card;
-        if (!card || !player.hand.includes(card)) {
+      // Always allowed (house rule). With a full hand a card must be
+      // discarded; with a short hand discarding is optional, then the
+      // hand is refilled to four either way.
+      const card = action.card;
+      if (card) {
+        if (!player.hand.includes(card)) {
           throw new GameError("یک کارت برای باطل کردن انتخاب کن.");
         }
         removeCards(room, player, [card]);
-        log(room, `${player.name} حرکتی نداشت؛ یک کارت باطل کرد و کارت کشید.`);
+        log(room, `${player.name} یک کارت باطل کرد و کارت کشید.`);
+      } else if (player.hand.length >= HAND_SIZE) {
+        throw new GameError("یک کارت برای باطل کردن انتخاب کن.");
       } else {
-        log(room, `${player.name} حرکتی نداشت و دستش را کامل کرد.`);
+        log(room, `${player.name} دستش را کامل کرد.`);
       }
       finishTurn(room, player, random);
       break;

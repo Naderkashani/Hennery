@@ -357,14 +357,13 @@ function renderActions(myTurn) {
     { kind: "trap", label: "🪤 تله", sub: "حیوان حریف رو باطل کن", enabled: v.trapTargets.length > 0 },
     { kind: "snake", label: "🐍 مار", sub: "تخم حریف رو بشکن", enabled: v.snakeTargets.length > 0 },
   ];
-  if (v.pass) {
-    defs.push({
-      kind: "pass",
-      label: state.yourHand.length >= 4 ? "🂠 کارت باطل کن و بکش" : "🂠 دستم رو کامل کن",
-      sub: "حرکت دیگه‌ای نداری",
-      enabled: true,
-    });
-  }
+  // Always available, even when another move is possible.
+  defs.push({
+    kind: "pass",
+    label: "🂠 کارت باطل کن و بکش",
+    sub: "همیشه می‌تونی این کار رو بکنی",
+    enabled: v.pass,
+  });
 
   box.innerHTML = defs
     .map(
@@ -382,21 +381,27 @@ function onAction(kind) {
   if (kind === "lay" || kind === "hatch") {
     send({ type: "action", action: { kind } });
   } else if (kind === "pass") {
-    if (state.yourHand.length >= 4) {
-      openModal(`
-        <h3>🂠 کدوم کارت رو باطل می‌کنی؟</h3>
-        <div class="hand">${state.yourHand.map((c) => cardHtml(c, true)).join("")}</div>
-        <div class="modal-actions"><button class="secondary-btn" data-close>لغو</button></div>
-      `);
-      document.querySelectorAll("#modalContent [data-card]").forEach((el) => {
-        el.addEventListener("click", () => {
-          closeModal();
-          send({ type: "action", action: { kind: "pass", card: el.dataset.card } });
-        });
-      });
-    } else {
+    if (state.yourHand.length === 0) {
       send({ type: "action", action: { kind: "pass" } });
+      return;
     }
+    const shortHand = state.yourHand.length < 4;
+    openModal(`
+      <h3>🂠 کدوم کارت رو باطل می‌کنی؟</h3>
+      <div class="hand">${state.yourHand.map((c) => cardHtml(c, true)).join("")}</div>
+      ${shortHand ? '<div class="modal-actions"><button class="primary-btn" id="passNoDiscard">بدون باطل کردن، دستم رو کامل کن</button></div>' : ""}
+      <div class="modal-actions"><button class="secondary-btn" data-close>لغو</button></div>
+    `);
+    document.querySelectorAll("#modalContent [data-card]").forEach((el) => {
+      el.addEventListener("click", () => {
+        closeModal();
+        send({ type: "action", action: { kind: "pass", card: el.dataset.card } });
+      });
+    });
+    $("passNoDiscard")?.addEventListener("click", () => {
+      closeModal();
+      send({ type: "action", action: { kind: "pass" } });
+    });
   } else {
     selecting = { kind };
     renderGame();
@@ -686,7 +691,7 @@ $("rulesBtn").addEventListener("click", () => {
       <li>🦊 <b>روباه:</b> یک تخم حریف را بدزد؛ اگر دو خروس داشته باشد می‌تواند دفاع کند.</li>
       <li>🪤 <b>تله:</b> کارت‌های حریف را ببین و یک حیوانش را باطل کن.</li>
       <li>🐍 <b>مار:</b> یک یا دو تخم حریف را بشکن.</li>
-      <li>اگر هیچ حرکتی نداری، یک کارت باطل کن و کارت بکش.</li>
+      <li>🂠 در هر نوبت، حتی اگر حرکت دیگری داری، می‌توانی یک کارت باطل کنی و کارت بکشی.</li>
       <li>🏆 اولین کسی که <b>۳ جوجه</b> بیاورد برنده است.</li>
     </ol>
     <div class="modal-actions"><button class="primary-btn" data-close>فهمیدم!</button></div>
