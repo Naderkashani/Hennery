@@ -4,7 +4,7 @@
   // .assetsignore keeps server/config files out of the public assets.
   // Each room is one Durable Object (SQLite-backed) holding game state.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "hennery",
+  "name": "hennery1",
   "main": "index.js",
   "compatibility_date": "2025-09-01",
   "assets": {
