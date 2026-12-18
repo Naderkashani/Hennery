@@ -1,0 +1,32 @@
+{
+  // Cloudflare Worker: serves the mobile web app (public/) and the game API.
+  // Each room is one Durable Object (SQLite-backed) holding the game state.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "morgh-doni",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Let the Worker handle /api/* (and add headers); everything else
+    // falls through to the static files in public/.
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_ROOM",
+        "class_name": "GameRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GameRoom"]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
